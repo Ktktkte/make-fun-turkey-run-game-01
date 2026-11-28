@@ -44,6 +44,24 @@ export function makeAudio() {
     jump() {
       tone(280, 0.16, 'square', 0.07, 620);
     },
+    // v2: a second, higher chirp for the double jump.
+    doubleJump() {
+      tone(420, 0.14, 'square', 0.06, 940);
+    },
+    // v2: a quick whoosh for the dash.
+    dash() {
+      tone(900, 0.18, 'sawtooth', 0.06, 180);
+    },
+    // v2: a bright arpeggio for golden corn.
+    gold() {
+      tone(1047, 0.1, 'sine', 0.1);
+      setTimeout(() => tone(1319, 0.1, 'sine', 0.09), 60);
+      setTimeout(() => tone(1568, 0.14, 'sine', 0.09), 120);
+    },
+    // v2: a soft shimmer when the feather shield is picked up or spent.
+    shield() {
+      tone(660, 0.2, 'triangle', 0.09, 1320);
+    },
     corn() {
       tone(880, 0.1, 'sine', 0.1);
       setTimeout(() => tone(1320, 0.12, 'sine', 0.09), 70);

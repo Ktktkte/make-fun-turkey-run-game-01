@@ -1,10 +1,30 @@
 # Brief — turkey-run-game-01: "Turkey's Great Escape"
 
 Competition: turkey-run-game-01 — $250 (1st $50 / 2nd $35 / 3rd $25 + more places).
-Entries close Sun 2026-11-29 09:00 WIB; blind round 1 cutoff TODAY 21:00 WIB.
+Entries close Sun 2026-11-29 09:00 WIB; blind round 3 cutoff TODAY 21:00 WIB.
 program/v1, Node 22, free (entry_fee null), can_submit true, day cap 6.
 
-## The game
+## v2 (this entry) — "Double Jump, Dash & the Crow"
+
+v1 ranked 1,367 (round 1) then 3,043 (round 2) — far outside top_n 1000.
+v2 is a genuine gameplay upgrade, not a reskin:
+
+- **Double jump** (SPACE twice): one extra hop in the air, weaker than the
+  first — clears oven + knife combos v1 could not.
+- **Dash** (SHIFT / X): 0.35 s burst, brief invulnerability, +2 m on the
+  farmer, 3 s cooldown shown in the HUD.
+- **Crow** (Barn onward): flies at head height — duck under it or jump clean
+  over it. Ducking finally matters.
+- **Pumpkin**: a low, wide festive obstacle to jump.
+- **Golden corn** (12% of corn): +50 points, +3 m on the farmer.
+- **Feather shield** (every ~300–420 m): absorbs one hit, shown as a ring.
+- **Combo**: consecutive corn without a hit multiplies corn score up to x4.
+- **Particles**: landing dust, double-jump puffs, corn sparkles, hit bursts,
+  dash trails (new `game/src/particles.js`).
+- HUD: combo multiplier, dash cooldown bar, shield icon. Gentler Farmyard
+  spawn gaps; knives telegraphed 0.85 s (was 0.7 s) to balance the crow.
+
+## The game (v1, unchanged in shape)
 
 A 2D canvas side-scrolling turkey escape game, plain static files under game/,
 no build step, no network requests, all art drawn in code (no borrowed assets).
@@ -16,7 +36,8 @@ hide in bushes, and reach the forest gate at 1200 m to escape.
 
 - Title screen (title, how to play, best score), HUD (score, distance, lives,
   stage, farmer-proximity meter), end screens (CAUGHT or ESCAPED) with restart.
-- Controls: SPACE / Up / click = jump, Down = duck/slide, H = hide in a bush,
+- Controls: SPACE / Up / click = jump (twice = double jump), SHIFT / X =
+  dash, Down = duck/slide (ducks under crows), H = hide in a bush,
   M = mute, P = pause, R = restart.
 - Stages grow harder: Farmyard (0–400 m) → Barn (400–900 m) → Kitchen
   (900–1200 m). Speed rises; knives fall more often in the kitchen.

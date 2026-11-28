@@ -21,6 +21,11 @@ export function makeInput(onAction) {
       state.duckHeld = true;
       action('duck-start');
     }
+    // v2: Shift or X dashes — a burst with brief invulnerability.
+    if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyX') {
+      event.preventDefault();
+      action('dash');
+    }
     if (code === 'KeyH') action('hide');
     if (code === 'KeyM') action('mute');
     if (code === 'KeyP') action('pause');

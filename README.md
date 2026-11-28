@@ -10,6 +10,10 @@ farmyard through the barn to the kitchen, jump fences and hay bales, dodge
 falling carving knives and the oven, grab corn, hide in bushes, and reach the
 forest gate at 1200 m to escape.
 
+v2 adds a double jump, a dash (SHIFT / X), crows to duck under, pumpkins,
+golden corn, a feather shield that blocks one hit, a corn combo multiplier,
+and particles — the full list is in BRIEF.md.
+
 ## Run it
 
 ```sh
@@ -19,8 +23,8 @@ node serve.ts
 Then open http://localhost:8080. No build step, no network requests: the game
 is plain static files under `game/` (index.html + ES modules).
 
-Controls: SPACE / click — jump · ↓ — duck · H — hide in a bush · M — mute ·
-P — pause · R — restart.
+Controls: SPACE / click — jump (twice = double jump) · SHIFT / X — dash ·
+↓ — duck under crows · H — hide in a bush · M — mute · P — pause · R — restart.
 
 ## How it is built
 

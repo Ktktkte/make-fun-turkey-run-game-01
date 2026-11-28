@@ -1,6 +1,6 @@
 // Every pixel of the game, drawn in code: the turkey, the farmer, the farm,
 // the kitchen, the HUD and the screens. No image files, no borrowed art.
-import { GROUND_Y, STAGES, VIEW } from './config.js';
+import { DASH, GROUND_Y, STAGES, VIEW } from './config.js';
 
 const PALETTE = {
   skyTop: ['#ffd9a0', '#ffe3b3', '#f7c98a'],
@@ -106,6 +106,14 @@ export function drawTurkey(ctx, turkey, t, running) {
   ctx.save();
   if (turkey.stunTimer > 0 && Math.floor(t * 12) % 2 === 0) ctx.globalAlpha = 0.45;
   if (turkey.hiding) ctx.globalAlpha = 0.55;
+  // v2: the feather shield shows as a soft ring around the turkey.
+  if (turkey.shield) {
+    ctx.strokeStyle = 'rgba(116, 192, 252, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, bodyY, h / 2 + 12 + Math.sin(t * 6) * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   // Tail feather fan.
   const featherColors = ['#b5651d', '#d98e32', '#8a4b12', '#e0a458', '#a85c1a'];
   for (let i = 0; i < 5; i++) {
@@ -284,6 +292,85 @@ function drawItem(ctx, it, t) {
     ctx.beginPath();
     ctx.arc(x + 36, y + h - 26, 12, 0, Math.PI * 2);
     ctx.fill();
+  } else if (kind === 'pumpkin') {
+    // v2: a low, wide pumpkin — jump it like the hay, but it looks festive.
+    ctx.fillStyle = '#e8590c';
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#b84a0b';
+    ctx.lineWidth = 2;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.ellipse(x + w / 2, y + h / 2, w / 2 - 6, h / 2 - 2, 0, -1.1 + i * 0.9, 0.1 + i * 0.9);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#2f9e44';
+    ctx.fillRect(x + w / 2 - 2, y - 6, 5, 8);
+  } else if (kind === 'crow') {
+    // v2: a crow at head height — duck under it or jump clean over it.
+    const flap = Math.sin(t * 18 + x * 0.05) * 10;
+    ctx.fillStyle = '#212529';
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2, 20, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Wings, flapping.
+    ctx.beginPath();
+    ctx.moveTo(x + 12, y + 6);
+    ctx.lineTo(x + 2, y - 12 - flap);
+    ctx.lineTo(x + 22, y + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + 30, y + 6);
+    ctx.lineTo(x + 42, y - 10 - flap);
+    ctx.lineTo(x + 38, y + 8);
+    ctx.closePath();
+    ctx.fill();
+    // Beak and eye.
+    ctx.fillStyle = '#fab005';
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + 8);
+    ctx.lineTo(x - 8, y + 12);
+    ctx.lineTo(x + 2, y + 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(x + 8, y + 8, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'goldcorn') {
+    // v2: golden corn — worth 50, and it sparkles.
+    const bobY = Math.sin(t * 6 + x) * 3;
+    ctx.fillStyle = '#ffd43b';
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2 + 8 + bobY, 10, 16, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(x + w / 2, y + h / 2 + 8 + bobY, 10, 16, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fab005';
+    rr(ctx, x + 2, y + bobY, w - 4, h - 6, 8);
+    ctx.fill();
+    ctx.fillStyle = '#fff3bf';
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(x + 7, y + 6 + i * 8 + bobY, w - 14, 2);
+    }
+  } else if (kind === 'feather') {
+    // v2: a feather shield pickup, floating at jump height.
+    const bobY = Math.sin(t * 4 + x) * 5;
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h / 2 + bobY, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e7f5ff';
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2 + bobY, 7, 15, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#74c0fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y + h / 2 - 12 + bobY);
+    ctx.lineTo(x + w / 2, y + h / 2 + 14 + bobY);
+    ctx.stroke();
   } else if (kind === 'oven') {
     ctx.fillStyle = '#868e96';
     rr(ctx, x, y, w, h, 6);
@@ -373,6 +460,30 @@ function drawHud(ctx, game) {
   ctx.fillStyle = '#fff3d6';
   ctx.font = 'bold 13px sans-serif';
   ctx.fillText('FARMER', 848, 39);
+  // v2: combo multiplier, dash cooldown and feather shield in the HUD.
+  if (game.combo >= 2) {
+    ctx.fillStyle = '#ffd43b';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`COMBO x${game.comboMultiplier}`, 26, 84);
+  }
+  const dashFrac = game.turkey.dashCooldown > 0 ? 1 - game.turkey.dashCooldown / DASH.cooldown : 1;
+  ctx.fillStyle = '#343a40';
+  rr(ctx, 660, 48, 180, 8, 4);
+  ctx.fill();
+  ctx.fillStyle = dashFrac >= 1 ? '#69db7c' : '#ffa94d';
+  rr(ctx, 662, 49, Math.max(4, 176 * dashFrac), 6, 3);
+  ctx.fill();
+  ctx.fillStyle = '#fff3d6';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('DASH', 848, 56);
+  if (game.turkey.shield) {
+    // v2: a small white feather marks the active shield.
+    ctx.fillStyle = '#e7f5ff';
+    ctx.beginPath();
+    ctx.ellipse(628, 34, 5, 10, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (game.flash) {
     ctx.fillStyle = 'rgba(250,82,82,0.25)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
@@ -417,8 +528,8 @@ export function render(ctx, game, t) {
     }
     ctx.fillStyle = '#343a40';
     ctx.font = '19px sans-serif';
-    ctx.fillText('SPACE / click — jump      ↓ — duck      H — hide in a bush', VIEW.width / 2, 288);
-    ctx.fillText('Grab corn, dodge knives and the oven, reach the forest at 1200 m.', VIEW.width / 2, 320);
+    ctx.fillText('SPACE / click — jump (twice for a double jump)      ↓ — duck under crows', VIEW.width / 2, 288);
+    ctx.fillText('SHIFT / X — dash      H — hide in a bush      Grab corn, dodge knives and the oven, reach the forest at 1200 m.', VIEW.width / 2, 320);
     return;
   }
   // Knife warning glint on the ground.
@@ -435,6 +546,7 @@ export function render(ctx, game, t) {
   for (const it of game.world.items) drawItem(ctx, it, t);
   drawFarmer(ctx, game.farmer, t);
   drawTurkey(ctx, game.turkey, t, game.state === 'play');
+  if (game.particles) game.particles.draw(ctx);
   drawHud(ctx, game);
   if (game.state === 'paused') {
     drawCenteredPanel(ctx, 'PAUSED', ['Press P to keep running.', 'M — sound on/off'], '#495057');

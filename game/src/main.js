@@ -1,12 +1,13 @@
 // The game itself: state machine, fixed-step simulation, the animation loop,
 // and the deterministic screenshot states (?shot=start|play|kitchen|end).
-import { ESCAPE_DISTANCE, GROUND_Y, METRES_PER_PX, SCORE, SHOT_SEED, STAGES, VIEW } from './config.js';
+import { COMBO, DASH, ESCAPE_DISTANCE, GROUND_Y, METRES_PER_PX, SCORE, SHOT_SEED, STAGES, VIEW } from './config.js';
 import { makeRandom } from './random.js';
 import { makeInput } from './input.js';
 import { makeAudio } from './audio.js';
 import { makeTurkey } from './turkey.js';
 import { makeFarmer } from './farmer.js';
 import { makeWorld } from './world.js';
+import { makeParticles } from './particles.js';
 import { render } from './render.js';
 
 const canvas = document.getElementById('game');
@@ -39,6 +40,9 @@ export function createGame(seed) {
     turkey: makeTurkey(),
     farmer: makeFarmer(),
     world: makeWorld(rng),
+    particles: makeParticles(),
+    combo: 0, // v2: consecutive corn without a hit
+    comboMultiplier: 1, // v2: 1 + floor(combo / COMBO.perStep), capped
   };
 }
 
@@ -61,6 +65,9 @@ function startRun(game) {
   game.scrollX = 0;
   game.flash = 0;
   game.toast = '';
+  game.combo = 0;
+  game.comboMultiplier = 1;
+  game.particles.clear();
   game.state = 'play';
 }
 
@@ -81,7 +88,9 @@ function step(game, dt, audio) {
   if (game.state !== 'play') return;
   game.time += dt;
   const stage = STAGES[game.stageIndex];
-  game.speed = stage.speed;
+  // v2: dashing multiplies the scroll speed for the burst.
+  const dashing = game.turkey.dashing();
+  game.speed = stage.speed * (dashing ? DASH.speedMultiplier : 1);
   const scroll = game.speed * dt;
   game.scrollX += scroll;
   game.distance += scroll * METRES_PER_PX;
@@ -94,6 +103,12 @@ function step(game, dt, audio) {
     if (audio) audio.spotted();
   }
   game.turkey.update(dt);
+  if (game.turkey.justLanded) game.particles.dust(game.turkey.x, GROUND_Y, 6);
+  if (game.turkey.justDoubleJumped) {
+    game.particles.puff(game.turkey.x, game.turkey.y);
+    if (audio) audio.doubleJump();
+  }
+  if (dashing) game.particles.trail(game.turkey.x, game.turkey.y - 30);
   const events = game.world.update(dt, game.distance, game.speed, game.turkey);
   const runningClean = game.turkey.onGround && !events.inMud && game.turkey.stunTimer <= 0;
   const farmerEvent = game.farmer.update(dt, game.turkey, runningClean, events.inMud, game.stageIndex);
@@ -102,43 +117,91 @@ function step(game, dt, audio) {
     game.toastTimer = 1.4;
   }
   if (events.corn > 0) {
-    game.score += SCORE.corn * events.corn;
+    // v2: corn builds the combo; the multiplier applies to every cob.
+    game.combo += events.corn;
+    game.comboMultiplier = Math.min(1 + Math.floor(game.combo / COMBO.perStep), COMBO.maxMultiplier);
+    game.score += SCORE.corn * game.comboMultiplier * events.corn;
     game.farmer.onCorn();
+    game.particles.sparkle(game.turkey.x + 20, game.turkey.y - 40, false);
     if (audio) audio.corn();
+  }
+  if (events.goldCorn > 0) {
+    // v2: golden corn is worth 50 and buys real distance from the farmer.
+    game.combo += events.goldCorn;
+    game.comboMultiplier = Math.min(1 + Math.floor(game.combo / COMBO.perStep), COMBO.maxMultiplier);
+    game.score += COMBO.goldCornScore * events.goldCorn;
+    game.farmer.gap += COMBO.goldCornGap * events.goldCorn;
+    game.particles.sparkle(game.turkey.x + 20, game.turkey.y - 40, true);
+    game.toast = 'GOLDEN CORN! +50';
+    game.toastTimer = 1.2;
+    if (audio) audio.gold();
+  }
+  if (events.feather) {
+    // v2: a feather shield absorbs the next hit.
+    game.turkey.shield = true;
+    game.toast = 'Feather shield! One hit blocked.';
+    game.toastTimer = 1.6;
+    if (audio) audio.shield();
   }
   if (game.toastTimer > 0) {
     game.toastTimer -= dt;
     if (game.toastTimer <= 0) game.toast = '';
   }
   if (game.flash > 0) game.flash -= dt;
-  if (events.hit && game.turkey.stunTimer <= 0) {
-    game.lives -= 1;
-    game.turkey.hit();
-    game.farmer.onHit();
-    game.flash = 0.35;
-    if (audio) audio.hit();
-    if (game.lives <= 0) {
-      if (audio) audio.caught();
-      endRun(game, false);
-      return;
+  game.particles.update(dt);
+  // v2: dashing makes the turkey briefly untouchable.
+  if (events.hit && game.turkey.stunTimer <= 0 && !dashing) {
+    if (game.turkey.shield) {
+      // v2: the shield eats the hit — no life lost, combo kept.
+      game.turkey.shield = false;
+      game.particles.burst(game.turkey.x, game.turkey.y - 30, true);
+      game.toast = 'Shield saved you!';
+      game.toastTimer = 1.6;
+      if (audio) audio.shield();
+    } else {
+      game.lives -= 1;
+      game.turkey.hit();
+      game.farmer.onHit();
+      game.flash = 0.35;
+      game.combo = 0;
+      game.comboMultiplier = 1;
+      game.particles.burst(game.turkey.x, game.turkey.y - 30, false);
+      if (audio) audio.hit();
+      if (game.lives <= 0) {
+        if (audio) audio.caught();
+        endRun(game, false);
+        return;
+      }
+      game.farmer.onEscapeAttempt();
+      game.toast = `Ouch! A ${events.hit} — ${game.lives} ${game.lives === 1 ? 'life' : 'lives'} left`;
+      game.toastTimer = 1.6;
     }
-    game.farmer.onEscapeAttempt();
-    game.toast = `Ouch! A ${events.hit} — ${game.lives} ${game.lives === 1 ? 'life' : 'lives'} left`;
-    game.toastTimer = 1.6;
   }
-  if (farmerEvent === 'caught' && game.turkey.stunTimer <= 0) {
-    game.lives -= 1;
-    game.turkey.hit();
-    game.flash = 0.35;
-    if (audio) audio.hit();
-    if (game.lives <= 0) {
-      if (audio) audio.caught();
-      endRun(game, false);
-      return;
+  if (farmerEvent === 'caught' && game.turkey.stunTimer <= 0 && !dashing) {
+    if (game.turkey.shield) {
+      game.turkey.shield = false;
+      game.farmer.onEscapeAttempt();
+      game.particles.burst(game.turkey.x, game.turkey.y - 30, true);
+      game.toast = 'Shield saved you!';
+      game.toastTimer = 1.6;
+      if (audio) audio.shield();
+    } else {
+      game.lives -= 1;
+      game.turkey.hit();
+      game.flash = 0.35;
+      game.combo = 0;
+      game.comboMultiplier = 1;
+      game.particles.burst(game.turkey.x, game.turkey.y - 30, false);
+      if (audio) audio.hit();
+      if (game.lives <= 0) {
+        if (audio) audio.caught();
+        endRun(game, false);
+        return;
+      }
+      game.farmer.onEscapeAttempt();
+      game.toast = 'The farmer nearly grabbed you!';
+      game.toastTimer = 1.6;
     }
-    game.farmer.onEscapeAttempt();
-    game.toast = 'The farmer nearly grabbed you!';
-    game.toastTimer = 1.6;
   }
   if (game.distance >= ESCAPE_DISTANCE) {
     if (audio) audio.escaped();
@@ -173,6 +236,13 @@ function handleAction(game, audio, name) {
   if (game.state !== 'play') return;
   if (name === 'jump') {
     if (game.turkey.jump() && audio) audio.jump();
+  }
+  // v2: Shift / X dashes — a burst with brief invulnerability.
+  if (name === 'dash') {
+    if (game.turkey.dash()) {
+      game.farmer.gap += DASH.gapGain;
+      if (audio) audio.dash();
+    }
   }
   if (name === 'duck-start') game.turkey.duck(true);
   if (name === 'duck-end') game.turkey.duck(false);
@@ -216,10 +286,20 @@ function renderShot(kind, seed) {
       if (game.state !== 'play') break;
     }
     game.state = 'play';
-    // Frame the shot: the farmer close behind, a fence ahead, corn to grab.
+    // Frame the shot: the farmer close behind, a fence ahead, corn to grab —
+    // v2: the turkey mid double-jump, a crow to duck under, a pumpkin, and
+    // a golden corn ahead.
     game.farmer.gap = 6;
+    game.turkey.y = GROUND_Y - 120;
+    game.turkey.vy = -300;
+    game.turkey.onGround = false;
+    game.turkey.jumpsUsed = 2;
+    game.particles.puff(game.turkey.x, game.turkey.y);
     game.world.items.push({ kind: 'fence', x: 640, y: GROUND_Y - 64, w: 26, h: 64 });
     game.world.items.push({ kind: 'corn', x: 430, y: GROUND_Y - 120, w: 30, h: 30 });
+    game.world.items.push({ kind: 'crow', x: 540, y: 382, w: 44, h: 22 });
+    game.world.items.push({ kind: 'pumpkin', x: 760, y: GROUND_Y - 36, w: 46, h: 36 });
+    game.world.items.push({ kind: 'goldcorn', x: 340, y: GROUND_Y - 120, w: 30, h: 30 });
   } else if (kind === 'kitchen') {
     startRun(game);
     game.lives = 99; // a screenshot run must survive to its frame
@@ -235,15 +315,21 @@ function renderShot(kind, seed) {
     }
     game.state = 'play';
     game.toast = 'KITCHEN — it gets harder now!';
-    // Frame the shot: the farmer close behind, the oven ahead, a knife falling.
+    // Frame the shot: the farmer close behind, the oven ahead, a knife
+    // falling — v2: the turkey wears its feather shield, with golden corn
+    // and a feather pickup in view.
     game.farmer.gap = 6;
+    game.turkey.shield = true;
     game.world.items.push({ kind: 'oven', x: 700, y: GROUND_Y - 96, w: 92, h: 96 });
     game.world.items.push({ kind: 'knife', x: 430, y: 130, w: 16, h: 64, vy: 420 });
+    game.world.items.push({ kind: 'goldcorn', x: 520, y: GROUND_Y - 120, w: 30, h: 30 });
+    game.world.items.push({ kind: 'feather', x: 600, y: GROUND_Y - 150, w: 34, h: 34 });
   } else {
     // end: the escaped screen.
     startRun(game);
     game.score = 2480;
     game.distance = ESCAPE_DISTANCE;
+    game.stageIndex = 2; // escaped from the kitchen, not the farmyard
     endRun(game, true);
   }
   render(ctx, game, 3.7);
